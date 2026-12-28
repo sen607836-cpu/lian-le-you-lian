@@ -56,7 +56,7 @@ function start(lv){
  render();clearInterval(timer);
  timer=setInterval(()=>{if(over)return;time--;document.getElementById('clock').textContent='⏱ '+time;if(time<=0)end(false,'时间到啦')},1000);
  document.getElementById('clock').textContent='⏱ '+time;
- msg.textContent='第'+lv+'关 · '+layers+'层叠砖 · 绕着走也能连';
+ msg.textContent='第'+lv+'关 · '+layers+'层叠砖 · 中间有物品挡着连不上';
  checkMoves();
 }
 function addTile(icon,x,y,L,r,c){
@@ -74,7 +74,7 @@ function render(){
 }
 function canConnect(a,b){
  const R=10,C=9,blocked=new Set();
- tiles.forEach(t=>{if(!t.gone&&t!==a&&t!==b&&!covered(t))blocked.add((t.r+1)+','+(t.c+1))});
+ tiles.forEach(t=>{if(!t.gone&&t!==a&&t!==b)blocked.add((t.r+1)+','+(t.c+1))});
  const start=[a.r+1,a.c+1],goal=[b.r+1,b.c+1];
  const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
  let queue=dirs.map((d,i)=>({r:start[0],c:start[1],d:i,turns:0}));
@@ -84,7 +84,7 @@ function canConnect(a,b){
    if(nr<0||nc<0||nr>=R||nc>=C)continue;
    if(nr===goal[0]&&nc===goal[1])return true;
    if(blocked.has(nr+','+nc))continue;
-   for(let d=0;d<4;d++){const turns=0;
+   for(let d=0;d<4;d++){const turns=q.turns+(d===q.d?0:1);if(turns>2)continue;
      const k=nr+','+nc+','+d+','+turns;if(seen.has(k))continue;seen.add(k);
      queue.push({r:nr,c:nc,d,turns})}}
  return false;
