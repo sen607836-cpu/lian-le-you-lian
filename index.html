@@ -35,9 +35,9 @@ let level=1,tiles=[],sel=null,hearts=3,time=180,timer=null,over=false,removed=0,
 let AC;function beep(f,d=.12,t='sine',v=.15){try{AC=AC||new(window.AudioContext||webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.type=t;o.frequency.value=f;g.gain.setValueAtTime(v,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch(e){}}
 function start(lv){
  level=lv;tiles=[];sel=null;hearts=3;removed=0;over=false;hints=3;shuffles=2;
- time=180+lv*30;field.innerHTML='';
- const W=field.clientWidth,cols=8,tw=46,gap=3,gridW=cols*(tw+gap),ox=(W-gridW)/2;
- const layers=1,rows=10;
+ time=lv==1?240:lv==2?210:180;field.innerHTML='';
+ const W=field.clientWidth,cols=lv==1?6:lv==2?7:8,tw=lv==1?56:lv==2?50:46,gap=3,gridW=cols*(tw+gap),ox=(W-gridW)/2;
+ const layers=1,rows=lv==1?8:lv==2?9:10;
  // 每层格子（上层错位半格、范围缩小，形成金字塔）
  let spots=[];
  for(let L=0;L<layers;L++){
@@ -48,10 +48,10 @@ function start(lv){
    }
  }
  if(spots.length%2)spots.pop();
- const types=Math.min(10+lv*2,ICONS.length);
+ const types=lv==1?8:Math.min(10+lv*2,ICONS.length);
  let pool=[];for(let i=0;i<spots.length/2;i++){const ic=ICONS[i%types];pool.push(ic,ic)}
  pool.sort(()=>Math.random()-.5);
- spots.forEach((s,i)=>addTile(pool[i],s.x,s.y,s.L,s.r,s.c));
+ spots.forEach((s,i)=>addTile(pool[i],s.x,s.y,s.L,s.r,s.c,tw));
 
  render();clearInterval(timer);
  timer=setInterval(()=>{if(over)return;time--;document.getElementById('clock').textContent='⏱ '+time;if(time<=0)end(false,'时间到啦')},1000);
@@ -59,9 +59,9 @@ function start(lv){
  msg.textContent='第'+lv+'关 · 中间有物品挡着连不上，能绕过去才算';
  checkMoves();
 }
-function addTile(icon,x,y,L,r,c){
+function addTile(icon,x,y,L,r,c,tw){
  const el=document.createElement('div');el.className='tile';el.textContent=icon;
- el.style.left=x+'px';el.style.top=y+'px';el.style.zIndex=L*10;
+ el.style.left=x+'px';el.style.top=y+'px';el.style.zIndex=L*10;if(tw){el.style.width=tw+'px';el.style.height=tw+'px';el.style.fontSize=(tw*0.6)+'px'}
  const t={icon,x,y,L,r,c,el,gone:false};el.onclick=()=>pick(t);field.appendChild(el);tiles.push(t);
 }
 function covered(t){return tiles.some(o=>!o.gone&&o.L>t.L&&Math.abs(o.x-t.x)<46&&Math.abs(o.y-t.y)<46)}
