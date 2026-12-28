@@ -52,17 +52,11 @@ function start(lv){
  let pool=[];for(let i=0;i<spots.length/2;i++){const ic=ICONS[i%types];pool.push(ic,ic)}
  pool.sort(()=>Math.random()-.5);
  spots.forEach((s,i)=>addTile(pool[i],s.x,s.y,s.L,s.r,s.c));
- // 中间石头阻挡物：不可点、挡连线、压住下面
- const rocks=[[3,3],[4,3],[3,4],[4,4],[2,3],[5,4]].slice(0,3+lv);
- rocks.forEach(([r,c])=>{const el=document.createElement('div');el.className='tile';el.textContent='🪨';
-   el.style.left=(ox+c*(tw+gap))+'px';el.style.top=(10+r*(tw+gap))+'px';el.style.zIndex=90;el.style.background='#cfd4d9';
-   const t={icon:'🪨',x:ox+c*(tw+gap),y:10+r*(tw+gap),L:9,r,c,el,gone:false,rock:true};
-   el.onclick=()=>{msg.textContent='🪨 石头挡路，连线绕不过去就连不上';beep(200,.1)};
-   field.appendChild(el);tiles.push(t)});
+
  render();clearInterval(timer);
  timer=setInterval(()=>{if(over)return;time--;document.getElementById('clock').textContent='⏱ '+time;if(time<=0)end(false,'时间到啦')},1000);
  document.getElementById('clock').textContent='⏱ '+time;
- msg.textContent='第'+lv+'关 · '+layers+'层 · 中间有石头，挡住连不上';
+ msg.textContent='第'+lv+'关 · '+layers+'层叠砖 · 绕着走也能连';
  checkMoves();
 }
 function addTile(icon,x,y,L,r,c){
@@ -80,7 +74,7 @@ function render(){
 }
 function canConnect(a,b){
  const R=10,C=9,blocked=new Set();
- tiles.forEach(t=>{if(!t.gone&&t!==a&&t!==b)blocked.add((t.r+1)+','+(t.c+1))});
+ tiles.forEach(t=>{if(!t.gone&&t!==a&&t!==b&&!covered(t))blocked.add((t.r+1)+','+(t.c+1))});
  const start=[a.r+1,a.c+1],goal=[b.r+1,b.c+1];
  const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
  let queue=dirs.map((d,i)=>({r:start[0],c:start[1],d:i,turns:0}));
@@ -90,7 +84,7 @@ function canConnect(a,b){
    if(nr<0||nc<0||nr>=R||nc>=C)continue;
    if(nr===goal[0]&&nc===goal[1])return true;
    if(blocked.has(nr+','+nc))continue;
-   for(let d=0;d<4;d++){const turns=q.turns+(d===q.d?0:1);if(turns>2)continue;
+   for(let d=0;d<4;d++){const turns=0;
      const k=nr+','+nc+','+d+','+turns;if(seen.has(k))continue;seen.add(k);
      queue.push({r:nr,c:nc,d,turns})}}
  return false;
