@@ -44,32 +44,56 @@ function start(lv){
    const inset=L%2?26:0, shrink=Math.floor(L/2);
    for(let r=shrink;r<rows-shrink;r++)for(let c=shrink;c<cols-shrink;c++){
      if(Math.random()<0.18)continue;
-     spots.push({x:ox+c*(tw+gap)+inset,y:10+r*(tw+gap)+(L%2?14:0),L});
+     spots.push({x:ox+c*(tw+gap)+inset,y:10+r*(tw+gap)+(L%2?14:0),L,r,c});
    }
  }
  if(spots.length%2)spots.pop();
  const types=Math.min(10+lv*2,ICONS.length);
  let pool=[];for(let i=0;i<spots.length/2;i++){const ic=ICONS[i%types];pool.push(ic,ic)}
  pool.sort(()=>Math.random()-.5);
- spots.forEach((s,i)=>addTile(pool[i],s.x,s.y,s.L));
+ spots.forEach((s,i)=>addTile(pool[i],s.x,s.y,s.L,s.r,s.c));
+ // 中间石头阻挡物：不可点、挡连线、压住下面
+ const rocks=[[3,3],[4,3],[3,4],[4,4],[2,3],[5,4]].slice(0,3+lv);
+ rocks.forEach(([r,c])=>{const el=document.createElement('div');el.className='tile';el.textContent='🪨';
+   el.style.left=(ox+c*(tw+gap))+'px';el.style.top=(10+r*(tw+gap))+'px';el.style.zIndex=90;el.style.background='#cfd4d9';
+   const t={icon:'🪨',x:ox+c*(tw+gap),y:10+r*(tw+gap),L:9,r,c,el,gone:false,rock:true};
+   el.onclick=()=>{msg.textContent='🪨 石头挡路，连线绕不过去就连不上';beep(200,.1)};
+   field.appendChild(el);tiles.push(t)});
  render();clearInterval(timer);
  timer=setInterval(()=>{if(over)return;time--;document.getElementById('clock').textContent='⏱ '+time;if(time<=0)end(false,'时间到啦')},1000);
  document.getElementById('clock').textContent='⏱ '+time;
- msg.textContent='第'+lv+'关 · '+layers+'层叠砖 · 共'+spots.length+'块';
+ msg.textContent='第'+lv+'关 · '+layers+'层 · 中间有石头，挡住连不上';
  checkMoves();
 }
-function addTile(icon,x,y,L){
+function addTile(icon,x,y,L,r,c){
  const el=document.createElement('div');el.className='tile';el.textContent=icon;
  el.style.left=x+'px';el.style.top=y+'px';el.style.zIndex=L*10;
- const t={icon,x,y,L,el,gone:false};el.onclick=()=>pick(t);field.appendChild(el);tiles.push(t);
+ const t={icon,x,y,L,r,c,el,gone:false};el.onclick=()=>pick(t);field.appendChild(el);tiles.push(t);
 }
 function covered(t){return tiles.some(o=>!o.gone&&o.L>t.L&&Math.abs(o.x-t.x)<46&&Math.abs(o.y-t.y)<46)}
 function freeTiles(){return tiles.filter(t=>!t.gone&&!covered(t))}
 function render(){
  tiles.forEach(t=>{if(!t.gone)t.el.classList.toggle('dark',covered(t))});
  document.getElementById('hearts').textContent='❤️'.repeat(hearts)+'🖤'.repeat(3-hearts);
- const left=tiles.filter(t=>!t.gone).length;
+ const left=tiles.filter(t=>!t.gone&&!t.rock).length;
  document.getElementById('info').textContent='第'+level+'关 · 剩'+left+'块';
+}
+function canConnect(a,b){
+ const R=10,C=9,blocked=new Set();
+ tiles.forEach(t=>{if(!t.gone&&t!==a&&t!==b)blocked.add((t.r+1)+','+(t.c+1))});
+ const start=[a.r+1,a.c+1],goal=[b.r+1,b.c+1];
+ const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+ let queue=dirs.map((d,i)=>({r:start[0],c:start[1],d:i,turns:0}));
+ const seen=new Set(queue.map(q=>q.r+','+q.c+','+q.d+','+q.turns));
+ while(queue.length){const q=queue.shift();
+   const nr=q.r+dirs[q.d][0],nc=q.c+dirs[q.d][1];
+   if(nr<0||nc<0||nr>=R||nc>=C)continue;
+   if(nr===goal[0]&&nc===goal[1])return true;
+   if(blocked.has(nr+','+nc))continue;
+   for(let d=0;d<4;d++){const turns=q.turns+(d===q.d?0:1);if(turns>2)continue;
+     const k=nr+','+nc+','+d+','+turns;if(seen.has(k))continue;seen.add(k);
+     queue.push({r:nr,c:nc,d,turns})}}
+ return false;
 }
 function pick(t){
  if(over||t.gone)return;
@@ -77,11 +101,14 @@ function pick(t){
  if(sel===t){t.el.classList.remove('sel');sel=null;return}
  if(!sel){sel=t;t.el.classList.add('sel');beep(650,.08);return}
  const a=sel;sel=null;a.el.classList.remove('sel');
- if(a.icon===t.icon){
+ if(a.icon===t.icon&&!canConnect(a,t)){
+   beep(220,.2,'square',.1);msg.textContent='🚧 中间被挡住了，连不上！先消挡路的';
+   [a,t].forEach(x=>{x.el.classList.add('wrong');setTimeout(()=>x.el.classList.remove('wrong'),320)});
+ }else if(a.icon===t.icon){
    [a,t].forEach(x=>{x.gone=true;x.el.style.opacity=0;x.el.style.pointerEvents='none';x.el.style.transform='scale(1.4)'});
    removed+=2;time+=3;[784,1046].forEach((f,i)=>setTimeout(()=>beep(f,.15),i*70));
    msg.textContent='连上了！+3秒';render();
-   if(tiles.every(x=>x.gone))end(true,'全部消除！');
+   if(tiles.every(x=>x.gone||x.rock))end(true,'全部消除！');
    else checkMoves();
  }else{
    hearts--;beep(180,.3,'sawtooth',.12);
@@ -91,16 +118,17 @@ function pick(t){
  }
 }
 function findPair(){
- const free=freeTiles(),seen={};
- for(const t of free){if(seen[t.icon])return[seen[t.icon],t];seen[t.icon]=t}
+ const free=freeTiles().filter(t=>!t.rock);
+ for(let i=0;i<free.length;i++)for(let j=i+1;j<free.length;j++)
+   if(free[i].icon===free[j].icon&&canConnect(free[i],free[j]))return[free[i],free[j]];
  return null;
 }
 function checkMoves(){
- if(over||tiles.every(t=>t.gone))return;
+ if(over||tiles.every(t=>t.gone||t.rock))return;
  if(!findPair()){msg.textContent='没得连了，自动洗牌！';setTimeout(()=>doShuffle(true),600)}
 }
 function doShuffle(free){
- const alive=tiles.filter(t=>!t.gone),icons=alive.map(t=>t.icon).sort(()=>Math.random()-.5);
+ const alive=tiles.filter(t=>!t.gone&&!t.rock),icons=alive.map(t=>t.icon).sort(()=>Math.random()-.5);
  alive.forEach((t,i)=>{t.icon=icons[i];t.el.textContent=icons[i]});
  if(sel){sel.el.classList.remove('sel');sel=null}
  render();beep(500,.15);
