@@ -1,0 +1,132 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>连了又连</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;background:linear-gradient(180deg,#b8ecc0,#e6fbe9 60%,#fffbe8);min-height:100vh;overflow:hidden;user-select:none}
+#top{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;color:#1d5c33;font-weight:700}
+#top .t{font-size:24px}.pill{background:#fff9;border-radius:20px;padding:4px 12px;font-size:15px}
+#hearts{text-align:center;font-size:26px;letter-spacing:6px}
+#field{position:relative;margin:8px auto;width:min(96vw,440px);height:min(62vh,560px)}
+.tile{position:absolute;width:52px;height:52px;background:#fffdf4;border:2px solid #d8cfae;border-radius:10px;box-shadow:0 3px 0 #c9bd93,0 5px 8px #0002;display:flex;align-items:center;justify-content:center;font-size:30px;cursor:pointer;transition:transform .12s,opacity .2s}
+.tile.dark{filter:brightness(.68) saturate(.55)}
+.tile.sel{outline:4px solid #ff8f2e;transform:scale(1.12);z-index:999!important}
+.tile.hint{outline:4px solid #35b6ff;animation:blink .4s 4}
+@keyframes blink{50%{transform:scale(1.15)}}
+.tile.wrong{animation:shake .3s}@keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+#msg{text-align:center;color:#1d5c33;font-weight:700;min-height:26px}
+#btns{display:flex;gap:10px;justify-content:center;padding:8px}
+button{border:0;border-radius:22px;padding:11px 20px;font-size:16px;font-weight:700;background:#3fae5a;color:#fff;box-shadow:0 3px 0 #2b7d40;cursor:pointer}
+button.blue{background:#3d8bff;box-shadow:0 3px 0 #2563c4}
+#mask{position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center;z-index:9}
+#card{background:#fff;border-radius:22px;padding:28px;text-align:center;width:min(86vw,340px)}
+#card h2{font-size:30px;margin-bottom:8px}#card p{color:#555;margin-bottom:18px;line-height:1.6}
+</style></head><body>
+<div id="top"><div class="t">🧩 连了又连</div><div class="pill" id="info">第1层</div><div class="pill" id="clock">⏱ 180</div></div>
+<div id="hearts">❤️❤️❤️</div>
+<div id="field"></div>
+<div id="msg">点两个相同图案消除，被压住的（变暗）点不了</div>
+<div id="btns"><button class="blue" id="hint">💡 提示</button><button class="blue" id="shuffle">🔀 洗牌</button><button id="share">复制战绩</button></div>
+<div id="mask"><div id="card"><h2 id="mt"></h2><p id="mp"></p><button id="again">再来一局</button></div></div>
+<script>
+const ICONS=['🍎','🍐','🍇','🍓','🍒','🍄','🌽','🥕','🍞','🧀','🍰','🍭','🌻','🍀','⭐','🎈','🚗','⚽','🎁','🔑','☕','🍗','🥩','🍯'];
+const field=document.getElementById('field'),msg=document.getElementById('msg');
+let level=1,tiles=[],sel=null,hearts=3,time=180,timer=null,over=false,removed=0,hints=3,shuffles=2;
+let AC;function beep(f,d=.12,t='sine',v=.15){try{AC=AC||new(window.AudioContext||webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.type=t;o.frequency.value=f;g.gain.setValueAtTime(v,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch(e){}}
+function start(lv){
+ level=lv;tiles=[];sel=null;hearts=3;removed=0;over=false;hints=3;shuffles=2;
+ time=150+lv*30;field.innerHTML='';
+ const W=field.clientWidth,cols=7,tw=52,gap=4,gridW=cols*(tw+gap),ox=(W-gridW)/2;
+ const layers=Math.min(2+lv,6),rows=8;
+ // 每层格子（上层错位半格、范围缩小，形成金字塔）
+ let spots=[];
+ for(let L=0;L<layers;L++){
+   const inset=L%2?26:0, shrink=Math.floor(L/2);
+   for(let r=shrink;r<rows-shrink;r++)for(let c=shrink;c<cols-shrink;c++){
+     if(Math.random()<0.18)continue;
+     spots.push({x:ox+c*(tw+gap)+inset,y:10+r*(tw+gap)+(L%2?14:0),L});
+   }
+ }
+ if(spots.length%2)spots.pop();
+ const types=Math.min(10+lv*2,ICONS.length);
+ let pool=[];for(let i=0;i<spots.length/2;i++){const ic=ICONS[i%types];pool.push(ic,ic)}
+ pool.sort(()=>Math.random()-.5);
+ spots.forEach((s,i)=>addTile(pool[i],s.x,s.y,s.L));
+ render();clearInterval(timer);
+ timer=setInterval(()=>{if(over)return;time--;document.getElementById('clock').textContent='⏱ '+time;if(time<=0)end(false,'时间到啦')},1000);
+ document.getElementById('clock').textContent='⏱ '+time;
+ msg.textContent='第'+lv+'关 · '+layers+'层叠砖 · 共'+spots.length+'块';
+ checkMoves();
+}
+function addTile(icon,x,y,L){
+ const el=document.createElement('div');el.className='tile';el.textContent=icon;
+ el.style.left=x+'px';el.style.top=y+'px';el.style.zIndex=L*10;
+ const t={icon,x,y,L,el,gone:false};el.onclick=()=>pick(t);field.appendChild(el);tiles.push(t);
+}
+function covered(t){return tiles.some(o=>!o.gone&&o.L>t.L&&Math.abs(o.x-t.x)<46&&Math.abs(o.y-t.y)<46)}
+function freeTiles(){return tiles.filter(t=>!t.gone&&!covered(t))}
+function render(){
+ tiles.forEach(t=>{if(!t.gone)t.el.classList.toggle('dark',covered(t))});
+ document.getElementById('hearts').textContent='❤️'.repeat(hearts)+'🖤'.repeat(3-hearts);
+ const left=tiles.filter(t=>!t.gone).length;
+ document.getElementById('info').textContent='第'+level+'关 · 剩'+left+'块';
+}
+function pick(t){
+ if(over||t.gone)return;
+ if(covered(t)){msg.textContent='被上面压住了，先消上面的';beep(220,.1);return}
+ if(sel===t){t.el.classList.remove('sel');sel=null;return}
+ if(!sel){sel=t;t.el.classList.add('sel');beep(650,.08);return}
+ const a=sel;sel=null;a.el.classList.remove('sel');
+ if(a.icon===t.icon){
+   [a,t].forEach(x=>{x.gone=true;x.el.style.opacity=0;x.el.style.pointerEvents='none';x.el.style.transform='scale(1.4)'});
+   removed+=2;time+=3;[784,1046].forEach((f,i)=>setTimeout(()=>beep(f,.15),i*70));
+   msg.textContent='连上了！+3秒';render();
+   if(tiles.every(x=>x.gone))end(true,'全部消除！');
+   else checkMoves();
+ }else{
+   hearts--;beep(180,.3,'sawtooth',.12);
+   [a,t].forEach(x=>{x.el.classList.add('wrong');setTimeout(()=>x.el.classList.remove('wrong'),320)});
+   msg.textContent='不一样，扣一颗心！';render();
+   if(hearts<=0)end(false,'爱心用完了');
+ }
+}
+function findPair(){
+ const free=freeTiles(),seen={};
+ for(const t of free){if(seen[t.icon])return[seen[t.icon],t];seen[t.icon]=t}
+ return null;
+}
+function checkMoves(){
+ if(over||tiles.every(t=>t.gone))return;
+ if(!findPair()){msg.textContent='没得连了，自动洗牌！';setTimeout(()=>doShuffle(true),600)}
+}
+function doShuffle(free){
+ const alive=tiles.filter(t=>!t.gone),icons=alive.map(t=>t.icon).sort(()=>Math.random()-.5);
+ alive.forEach((t,i)=>{t.icon=icons[i];t.el.textContent=icons[i]});
+ if(sel){sel.el.classList.remove('sel');sel=null}
+ render();beep(500,.15);
+ if(!findPair()&&alive.length>2)setTimeout(()=>doShuffle(true),300);
+}
+document.getElementById('hint').onclick=()=>{
+ if(over)return;if(hints<=0){msg.textContent='提示用完了';return}
+ const p=findPair();if(!p){msg.textContent='没有能连的，洗牌吧';return}
+ hints--;p.forEach(t=>{t.el.classList.add('hint');setTimeout(()=>t.el.classList.remove('hint'),1700)});
+ msg.textContent='提示剩'+hints+'次';beep(900,.15,'triangle');
+};
+document.getElementById('shuffle').onclick=()=>{
+ if(over)return;if(shuffles<=0){msg.textContent='洗牌用完了';return}
+ shuffles--;doShuffle();msg.textContent='已洗牌，剩'+shuffles+'次';
+};
+function end(win,why){over=true;clearInterval(timer);
+ document.getElementById('mt').textContent=win?'🎉 过关！':'😭 没过关';
+ document.getElementById('mp').innerHTML=why+'<br>第'+level+'关 · 消除'+removed+'块 · 剩余'+Math.max(0,time)+'秒';
+ const b=document.getElementById('again');b.textContent=win?'下一关':'再试一次';
+ document.getElementById('mask').style.display='flex';
+ b.onclick=()=>{document.getElementById('mask').style.display='none';start(win?level+1:level)};
+ localStorage.setItem('lianlian-best',Math.max(level,+localStorage.getItem('lianlian-best')||0));
+}
+document.getElementById('share').onclick=async e=>{
+ const t='🧩连了又连 我打到第'+level+'关，消了'+removed+'块！你能连完吗？';
+ try{await navigator.clipboard.writeText(t);e.target.textContent='已复制 ✓'}catch(_){e.target.textContent=t}
+ setTimeout(()=>e.target.textContent='复制战绩',1600)};
+start(1);
+</script></body></html>
