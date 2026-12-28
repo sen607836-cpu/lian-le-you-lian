@@ -8,7 +8,7 @@ body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;background:linear-gr
 #top .t{font-size:24px}.pill{background:#fff9;border-radius:20px;padding:4px 12px;font-size:15px}
 #hearts{text-align:center;font-size:26px;letter-spacing:6px}
 #field{position:relative;margin:8px auto;width:min(96vw,440px);height:min(62vh,560px)}
-.tile{position:absolute;width:52px;height:52px;background:#fffdf4;border:2px solid #d8cfae;border-radius:10px;box-shadow:0 3px 0 #c9bd93,0 5px 8px #0002;display:flex;align-items:center;justify-content:center;font-size:30px;cursor:pointer;transition:transform .12s,opacity .2s}
+.tile{position:absolute;width:46px;height:46px;font-size:27px;background:#fffdf4;border:2px solid #d8cfae;border-radius:10px;box-shadow:0 3px 0 #c9bd93,0 5px 8px #0002;display:flex;align-items:center;justify-content:center;font-size:30px;cursor:pointer;transition:transform .12s,opacity .2s}
 .tile.dark{filter:brightness(.68) saturate(.55)}
 .tile.sel{outline:4px solid #ff8f2e;transform:scale(1.12);z-index:999!important}
 .tile.hint{outline:4px solid #35b6ff;animation:blink .4s 4}
@@ -35,15 +35,15 @@ let level=1,tiles=[],sel=null,hearts=3,time=180,timer=null,over=false,removed=0,
 let AC;function beep(f,d=.12,t='sine',v=.15){try{AC=AC||new(window.AudioContext||webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.type=t;o.frequency.value=f;g.gain.setValueAtTime(v,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch(e){}}
 function start(lv){
  level=lv;tiles=[];sel=null;hearts=3;removed=0;over=false;hints=3;shuffles=2;
- time=150+lv*30;field.innerHTML='';
- const W=field.clientWidth,cols=7,tw=52,gap=4,gridW=cols*(tw+gap),ox=(W-gridW)/2;
- const layers=Math.min(2+lv,6),rows=8;
+ time=180+lv*30;field.innerHTML='';
+ const W=field.clientWidth,cols=8,tw=46,gap=3,gridW=cols*(tw+gap),ox=(W-gridW)/2;
+ const layers=1,rows=10;
  // 每层格子（上层错位半格、范围缩小，形成金字塔）
  let spots=[];
  for(let L=0;L<layers;L++){
    const inset=L%2?26:0, shrink=Math.floor(L/2);
    for(let r=shrink;r<rows-shrink;r++)for(let c=shrink;c<cols-shrink;c++){
-     if(Math.random()<0.18)continue;
+     
      spots.push({x:ox+c*(tw+gap)+inset,y:10+r*(tw+gap)+(L%2?14:0),L,r,c});
    }
  }
@@ -56,7 +56,7 @@ function start(lv){
  render();clearInterval(timer);
  timer=setInterval(()=>{if(over)return;time--;document.getElementById('clock').textContent='⏱ '+time;if(time<=0)end(false,'时间到啦')},1000);
  document.getElementById('clock').textContent='⏱ '+time;
- msg.textContent='第'+lv+'关 · '+layers+'层叠砖 · 中间有物品挡着连不上';
+ msg.textContent='第'+lv+'关 · 中间有物品挡着连不上，能绕过去才算';
  checkMoves();
 }
 function addTile(icon,x,y,L,r,c){
@@ -73,7 +73,7 @@ function render(){
  document.getElementById('info').textContent='第'+level+'关 · 剩'+left+'块';
 }
 function canConnect(a,b){
- const R=10,C=9,blocked=new Set();
+ const R=12,C=10,blocked=new Set();
  tiles.forEach(t=>{if(!t.gone&&t!==a&&t!==b)blocked.add((t.r+1)+','+(t.c+1))});
  const start=[a.r+1,a.c+1],goal=[b.r+1,b.c+1];
  const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
