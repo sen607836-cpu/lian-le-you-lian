@@ -33,8 +33,8 @@ const ICONS=['🍎','🍐','🍇','🍓','🍒','🍄','🌽','🥕','🍞','�
 const field=document.getElementById('field'),msg=document.getElementById('msg');
 let level=1,tiles=[],sel=null,hearts=3,time=180,timer=null,over=false,removed=0,hints=3,shuffles=2;
 let G={cols:8,rows:10,tw:46,gap:3,ox:0};
-const MODES={1:'normal',2:'down',3:'up',4:'left',5:'down',6:'right',7:'center',8:'scatter'};
-const MODE_NAME={normal:'正常模式',down:'消除后全部往下移 ⬇️',up:'消除后全部往上移 ⬆️',left:'消除后全部往左移 ⬅️',right:'消除后全部往右移 ➡️',center:'消除后往中间集中 🎯',scatter:'消除后往四周散开 💥'};
+const MODES={1:'normal',2:'down',3:'up',4:'left',5:'right',6:'center',7:'scatter',8:'rotate'};
+const MODE_NAME={normal:'正常模式',down:'消除后全部往下移 ⬇️',up:'消除后全部往上移 ⬆️',left:'消除后全部往左移 ⬅️',right:'消除后全部往右移 ➡️',center:'消除后往中间集中 🎯',scatter:'消除后往四周散开 💥',rotate:'每消一对换一个方向转圈移 🌀（下→左→上→右）'};
 function modeOf(lv){return MODES[lv]||MODES[((lv-2)%7)+2]}
 let AC;function beep(f,d=.12,t='sine',v=.15){try{AC=AC||new(window.AudioContext||webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.type=t;o.frequency.value=f;g.gain.setValueAtTime(v,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch(e){}}
 function start(lv){
@@ -100,7 +100,8 @@ function compress(list,axis,dir,lo,hi){ // list of tiles in one line segment; di
  list.forEach((t,i)=>{t[axis]=dir>0?hi-(list.length-1-i):lo+i});
 }
 function gravity(){
- const mode=modeOf(level);if(mode==='normal')return;
+ let mode=modeOf(level);if(mode==='normal')return;
+ if(mode==='rotate')mode=['down','left','up','right'][(removed/2-1)%4];
  const alive=tiles.filter(t=>!t.gone);
  const byCol={},byRow={};
  alive.forEach(t=>{(byCol[t.c]=byCol[t.c]||[]).push(t);(byRow[t.r]=byRow[t.r]||[]).push(t)});
