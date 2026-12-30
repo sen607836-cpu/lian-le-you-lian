@@ -8,7 +8,7 @@ body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;background:linear-gr
 #top .t{font-size:24px}.pill{background:#fff9;border-radius:20px;padding:4px 12px;font-size:15px}
 #hearts{text-align:center;font-size:26px;letter-spacing:6px}
 #field{position:relative;margin:8px auto;width:min(96vw,440px);height:min(62vh,560px)}
-.tile{position:absolute;width:46px;height:46px;font-size:27px;background:#fffdf4;border:2px solid #d8cfae;border-radius:10px;box-shadow:0 3px 0 #c9bd93,0 5px 8px #0002;display:flex;align-items:center;justify-content:center;font-size:30px;cursor:pointer;transition:transform .12s,opacity .2s}
+.tile{position:absolute;width:46px;height:46px;font-size:27px;background:#fffdf4;border:2px solid #d8cfae;border-radius:10px;box-shadow:0 3px 0 #c9bd93,0 5px 8px #0002;display:flex;align-items:center;justify-content:center;font-size:30px;cursor:pointer;transition:transform .12s,opacity .2s,left .35s,top .35s}
 .tile.dark{filter:brightness(.68) saturate(.55)}
 .tile.sel{outline:4px solid #ff8f2e;transform:scale(1.12);z-index:999!important}
 .tile.hint{outline:4px solid #35b6ff;animation:blink .4s 4}
@@ -32,12 +32,16 @@ button.blue{background:#3d8bff;box-shadow:0 3px 0 #2563c4}
 const ICONS=['🍎','🍐','🍇','🍓','🍒','🍄','🌽','🥕','🍞','🧀','🍰','🍭','🌻','🍀','⭐','🎈','🚗','⚽','🎁','🔑','☕','🍗','🥩','🍯'];
 const field=document.getElementById('field'),msg=document.getElementById('msg');
 let level=1,tiles=[],sel=null,hearts=3,time=180,timer=null,over=false,removed=0,hints=3,shuffles=2;
+let G={cols:8,rows:10,tw:46,gap:3,ox:0};
+const MODES={1:'normal',2:'down',3:'up',4:'left',5:'normal',6:'right',7:'center',8:'scatter'};
+const MODE_NAME={normal:'正常模式',down:'消除后全部往下移 ⬇️',up:'消除后全部往上移 ⬆️',left:'消除后全部往左移 ⬅️',right:'消除后全部往右移 ➡️',center:'消除后往中间集中 🎯',scatter:'消除后往四周散开 💥'};
+function modeOf(lv){return MODES[lv]||MODES[((lv-2)%7)+2]}
 let AC;function beep(f,d=.12,t='sine',v=.15){try{AC=AC||new(window.AudioContext||webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.type=t;o.frequency.value=f;g.gain.setValueAtTime(v,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch(e){}}
 function start(lv){
  level=lv;tiles=[];sel=null;hearts=3;removed=0;over=false;hints=3;shuffles=2;
  time=lv==1?240:lv==2?210:180;field.innerHTML='';
  const W=field.clientWidth,cols=lv==1?6:lv==2?7:8,tw=lv==1?56:lv==2?50:46,gap=3,gridW=cols*(tw+gap),ox=(W-gridW)/2;
- const layers=1,rows=lv==1?8:lv==2?9:10;
+ const layers=1,rows=lv==1?8:lv==2?9:10;G={cols,rows,tw,gap,ox};
  // 每层格子（上层错位半格、范围缩小，形成金字塔）
  let spots=[];
  for(let L=0;L<layers;L++){
@@ -56,7 +60,7 @@ function start(lv){
  render();clearInterval(timer);
  timer=setInterval(()=>{if(over)return;time--;document.getElementById('clock').textContent='⏱ '+time;if(time<=0)end(false,'时间到啦')},1000);
  document.getElementById('clock').textContent='⏱ '+time;
- msg.textContent='第'+lv+'关 · 中间有物品挡着连不上，能绕过去才算';
+ msg.textContent='第'+lv+'关 · '+MODE_NAME[modeOf(lv)]+' · 中间有物品挡着连不上';
  checkMoves();
 }
 function addTile(icon,x,y,L,r,c,tw){
@@ -73,7 +77,7 @@ function render(){
  document.getElementById('info').textContent='第'+level+'关 · 剩'+left+'块';
 }
 function canConnect(a,b){
- const R=12,C=10,blocked=new Set();
+ const R=G.rows+2,C=G.cols+2,blocked=new Set();
  tiles.forEach(t=>{if(!t.gone&&t!==a&&t!==b)blocked.add((t.r+1)+','+(t.c+1))});
  const start=[a.r+1,a.c+1],goal=[b.r+1,b.c+1];
  const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
@@ -89,6 +93,36 @@ function canConnect(a,b){
      queue.push({r:nr,c:nc,d,turns})}}
  return false;
 }
+
+function place(t){t.x=G.ox+t.c*(G.tw+G.gap);t.y=10+t.r*(G.tw+G.gap);t.el.style.left=t.x+'px';t.el.style.top=t.y+'px'}
+function compress(list,axis,dir,lo,hi){ // list of tiles in one line segment; dir +1 pack to hi end, -1 pack to lo end
+ list.sort((a,b)=>a[axis]-b[axis]);
+ list.forEach((t,i)=>{t[axis]=dir>0?hi-(list.length-1-i):lo+i});
+}
+function gravity(){
+ const mode=modeOf(level);if(mode==='normal')return;
+ const alive=tiles.filter(t=>!t.gone);
+ const byCol={},byRow={};
+ alive.forEach(t=>{(byCol[t.c]=byCol[t.c]||[]).push(t);(byRow[t.r]=byRow[t.r]||[]).push(t)});
+ const halfC=G.cols/2,halfR=G.rows/2;
+ if(mode==='down')Object.values(byCol).forEach(l=>compress(l,'r',1,0,G.rows-1));
+ else if(mode==='up')Object.values(byCol).forEach(l=>compress(l,'r',-1,0,G.rows-1));
+ else if(mode==='left')Object.values(byRow).forEach(l=>compress(l,'c',-1,0,G.cols-1));
+ else if(mode==='right')Object.values(byRow).forEach(l=>compress(l,'c',1,0,G.cols-1));
+ else if(mode==='center'||mode==='scatter'){
+   const inward=mode==='center';
+   Object.values(byRow).forEach(l=>{
+     compress(l.filter(t=>t.c<halfC),'c',inward?1:-1,0,halfC-1);
+     compress(l.filter(t=>t.c>=halfC),'c',inward?-1:1,halfC,G.cols-1);
+   });
+   const byCol2={};alive.forEach(t=>{(byCol2[t.c]=byCol2[t.c]||[]).push(t)});
+   Object.values(byCol2).forEach(l=>{
+     compress(l.filter(t=>t.r<halfR),'r',inward?1:-1,0,halfR-1);
+     compress(l.filter(t=>t.r>=halfR),'r',inward?-1:1,halfR,G.rows-1);
+   });
+ }
+ alive.forEach(place);
+}
 function pick(t){
  if(over||t.gone)return;
  if(covered(t)){msg.textContent='被上面压住了，先消上面的';beep(220,.1);return}
@@ -103,7 +137,7 @@ function pick(t){
    removed+=2;time+=3;[784,1046].forEach((f,i)=>setTimeout(()=>beep(f,.15),i*70));
    msg.textContent='连上了！+3秒';render();
    if(tiles.every(x=>x.gone||x.rock))end(true,'全部消除！');
-   else checkMoves();
+   else setTimeout(()=>{gravity();render();checkMoves()},280);
  }else{
    hearts--;beep(180,.3,'sawtooth',.12);
    [a,t].forEach(x=>{x.el.classList.add('wrong');setTimeout(()=>x.el.classList.remove('wrong'),320)});
