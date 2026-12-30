@@ -33,15 +33,28 @@ const ICONS=['🍎','🍐','🍇','🍓','🍒','🍄','🌽','🥕','🍞','�
 const field=document.getElementById('field'),msg=document.getElementById('msg');
 let level=1,tiles=[],sel=null,hearts=3,time=180,timer=null,over=false,removed=0,hints=3,shuffles=2;
 let G={cols:8,rows:10,tw:46,gap:3,ox:0};
-const MODES={1:'normal',2:'down',3:'up',4:'left',5:'right',6:'center',7:'scatter',8:'rotate'};
-const MODE_NAME={normal:'正常模式',down:'消除后全部往下移 ⬇️',up:'消除后全部往上移 ⬆️',left:'消除后全部往左移 ⬅️',right:'消除后全部往右移 ➡️',center:'消除后往中间集中 🎯',scatter:'消除后往四周散开 💥',rotate:'每消一对换一个方向转圈移 🌀（下→左→上→右）'};
-function modeOf(lv){return MODES[lv]||MODES[((lv-2)%7)+2]}
+const C4=['down','left','up','right'],C5=['down','left','up','right','center'],C6=['down','left','up','right','center','scatter'];
+const LEVELS=[
+ {cols:6,rows:8,types:8,time:240,every:3,cycle:C4,hearts:3,hints:3,shuffles:2,note:'每消3对换一个方向，慢慢来'},
+ {cols:6,rows:9,types:10,time:230,every:2,cycle:C4,hearts:3,hints:3,shuffles:2,note:'每消2对换方向'},
+ {cols:7,rows:9,types:12,time:220,every:2,cycle:C4,hearts:3,hints:3,shuffles:2,note:'棋盘变大了'},
+ {cols:7,rows:10,types:14,time:210,every:1,cycle:C4,hearts:3,hints:3,shuffles:2,note:'每消1对就换方向！'},
+ {cols:8,rows:10,types:16,time:200,every:1,cycle:C4,hearts:3,hints:2,shuffles:2,note:'图案种类变多了'},
+ {cols:8,rows:10,types:18,time:190,every:1,cycle:C5,hearts:3,hints:2,shuffles:1,note:'转圈里加入了往中间集中 🎯'},
+ {cols:8,rows:10,types:20,time:180,every:1,cycle:C6,hearts:3,hints:2,shuffles:1,note:'又加入了往四周散开 💥'},
+ {cols:8,rows:11,types:20,time:175,every:1,cycle:C6,hearts:3,hints:1,shuffles:1,note:'棋盘再加一行'},
+ {cols:8,rows:11,types:22,time:165,every:1,cycle:C6,hearts:2,hints:1,shuffles:1,note:'只剩2颗心了，小心点错'},
+ {cols:8,rows:12,types:24,time:160,every:1,cycle:C6,hearts:2,hints:1,shuffles:1,note:'最终关：最大棋盘+全部模式转圈！'},
+];
+const DIR_NAME={down:'往下移 ⬇️',left:'往左移 ⬅️',up:'往上移 ⬆️',right:'往右移 ➡️',center:'往中间集中 🎯',scatter:'往四周散开 💥'};
+function cfgOf(lv){return LEVELS[Math.min(lv,10)-1]}
+function dirAt(lv,pairIndex){const c=cfgOf(lv);return c.cycle[Math.floor(pairIndex/c.every)%c.cycle.length]}
 let AC;function beep(f,d=.12,t='sine',v=.15){try{AC=AC||new(window.AudioContext||webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.type=t;o.frequency.value=f;g.gain.setValueAtTime(v,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch(e){}}
 function start(lv){
- level=lv;tiles=[];sel=null;hearts=3;removed=0;over=false;hints=3;shuffles=2;
- time=lv==1?240:lv==2?210:180;field.innerHTML='';
- const W=field.clientWidth,cols=lv==1?6:lv==2?7:8,tw=lv==1?56:lv==2?50:46,gap=3,gridW=cols*(tw+gap),ox=(W-gridW)/2;
- const layers=1,rows=lv==1?8:lv==2?9:10;G={cols,rows,tw,gap,ox};
+ level=lv;tiles=[];sel=null;removed=0;over=false;const cfg=cfgOf(lv);hearts=cfg.hearts;hints=cfg.hints;shuffles=cfg.shuffles;
+ time=cfg.time;field.innerHTML='';
+ const W=field.clientWidth,H=field.clientHeight,cols=cfg.cols,gap=3,tw=Math.min(56,Math.floor(W/cols)-gap,Math.floor(H/cfg.rows)-gap),gridW=cols*(tw+gap),ox=(W-gridW)/2;
+ const layers=1,rows=cfg.rows;G={cols,rows,tw,gap,ox};
  // 每层格子（上层错位半格、范围缩小，形成金字塔）
  let spots=[];
  for(let L=0;L<layers;L++){
@@ -52,7 +65,7 @@ function start(lv){
    }
  }
  if(spots.length%2)spots.pop();
- const types=lv==1?8:Math.min(10+lv*2,ICONS.length);
+ const types=cfg.types;
  let pool=[];for(let i=0;i<spots.length/2;i++){const ic=ICONS[i%types];pool.push(ic,ic)}
  pool.sort(()=>Math.random()-.5);
  spots.forEach((s,i)=>addTile(pool[i],s.x,s.y,s.L,s.r,s.c,tw));
@@ -60,7 +73,7 @@ function start(lv){
  render();clearInterval(timer);
  timer=setInterval(()=>{if(over)return;time--;document.getElementById('clock').textContent='⏱ '+time;if(time<=0)end(false,'时间到啦')},1000);
  document.getElementById('clock').textContent='⏱ '+time;
- msg.textContent='第'+lv+'关 · '+MODE_NAME[modeOf(lv)]+' · 中间有物品挡着连不上';
+ msg.textContent='第'+lv+'关 · '+cfg.note+' · 先往下移 ⬇️';
  checkMoves();
 }
 function addTile(icon,x,y,L,r,c,tw){
@@ -72,7 +85,7 @@ function covered(t){return tiles.some(o=>!o.gone&&o.L>t.L&&Math.abs(o.x-t.x)<46&
 function freeTiles(){return tiles.filter(t=>!t.gone&&!covered(t))}
 function render(){
  tiles.forEach(t=>{if(!t.gone)t.el.classList.toggle('dark',covered(t))});
- document.getElementById('hearts').textContent='❤️'.repeat(hearts)+'🖤'.repeat(3-hearts);
+ document.getElementById('hearts').textContent='❤️'.repeat(Math.max(0,hearts))+'🖤'.repeat(Math.max(0,cfgOf(level).hearts-hearts));
  const left=tiles.filter(t=>!t.gone&&!t.rock).length;
  document.getElementById('info').textContent='第'+level+'关 · 剩'+left+'块';
 }
@@ -100,8 +113,7 @@ function compress(list,axis,dir,lo,hi){ // list of tiles in one line segment; di
  list.forEach((t,i)=>{t[axis]=dir>0?hi-(list.length-1-i):lo+i});
 }
 function gravity(){
- let mode=modeOf(level);if(mode==='normal')return;
- if(mode==='rotate')mode=['down','left','up','right'][(removed/2-1)%4];
+ const mode=dirAt(level,removed/2-1);
  const alive=tiles.filter(t=>!t.gone);
  const byCol={},byRow={};
  alive.forEach(t=>{(byCol[t.c]=byCol[t.c]||[]).push(t);(byRow[t.r]=byRow[t.r]||[]).push(t)});
@@ -136,7 +148,7 @@ function pick(t){
  }else if(a.icon===t.icon){
    [a,t].forEach(x=>{x.gone=true;x.el.style.opacity=0;x.el.style.pointerEvents='none';x.el.style.transform='scale(1.4)'});
    removed+=2;time+=3;[784,1046].forEach((f,i)=>setTimeout(()=>beep(f,.15),i*70));
-   msg.textContent='连上了！+3秒';render();
+   msg.textContent='连上了！+3秒 · 下一次'+DIR_NAME[dirAt(level,removed/2)];render();
    if(tiles.every(x=>x.gone||x.rock))end(true,'全部消除！');
    else setTimeout(()=>{gravity();render();checkMoves()},280);
  }else{
@@ -176,9 +188,9 @@ document.getElementById('shuffle').onclick=()=>{
 function end(win,why){over=true;clearInterval(timer);
  document.getElementById('mt').textContent=win?'🎉 过关！':'😭 没过关';
  document.getElementById('mp').innerHTML=why+'<br>第'+level+'关 · 消除'+removed+'块 · 剩余'+Math.max(0,time)+'秒';
- const b=document.getElementById('again');b.textContent=win?'下一关':'再试一次';
+ const b=document.getElementById('again');b.textContent=win?(level>=10?'🏆 通关啦！再玩一遍':'下一关'):'再试一次';
  document.getElementById('mask').style.display='flex';
- b.onclick=()=>{document.getElementById('mask').style.display='none';start(win?level+1:level)};
+ b.onclick=()=>{document.getElementById('mask').style.display='none';start(win?(level>=10?1:level+1):level)};
  localStorage.setItem('lianlian-best',Math.max(level,+localStorage.getItem('lianlian-best')||0));
 }
 document.getElementById('share').onclick=async e=>{
